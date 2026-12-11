@@ -8,10 +8,15 @@
     "dev": "vitepress dev",
     "build": "vitepress build",
     "preview": "vitepress preview",
+    "check": "node scripts/check-game.mjs",
     "fonts": "node scripts/build-fonts.mjs",
     "fonts:check": "node scripts/build-fonts.mjs --check"
   },
   "devDependencies": {
+    "@types/three": "^0.181.0",
     "vitepress": "^1.6.4"
+  },
+  "dependencies": {
+    "three": "^0.181.2"
   }
 }

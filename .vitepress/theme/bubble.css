@@ -1,0 +1,567 @@
+/* ------------------------------------------------------------------
+ * 气泡宇宙（首页 3D 层）
+ * 只在 html.bubble-mode 下出现；文字版与打印样式仍由 custom.css 兜住。
+ * 配色统一走深色玻璃 + 白字，浅色/深色主题下对比度都够。
+ * ------------------------------------------------------------------ */
+
+.bubble-root {
+  position: relative;
+  z-index: 1;
+}
+
+.bubble-stage {
+  display: none;
+}
+
+html.bubble-mode .bubble-stage {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 800px at 18% 8%, rgba(59, 130, 246, 0.2), transparent 62%),
+    radial-gradient(900px 700px at 82% 82%, rgba(147, 51, 234, 0.18), transparent 64%),
+    radial-gradient(700px 500px at 60% 20%, rgba(16, 185, 129, 0.08), transparent 70%),
+    #05070f;
+  color: #f8fafc;
+  font-family: var(--vp-font-family-base);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bubble-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+  cursor: grab;
+}
+
+.bubble-canvas:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: -4px;
+}
+
+/* ---------- 按钮条 ---------- */
+
+.bubble-bar {
+  position: absolute;
+  top: calc(var(--vp-nav-height, 64px) + 12px);
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  z-index: 3;
+}
+
+.bubble-btn {
+  padding: 6px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+  background: rgba(9, 14, 28, 0.72);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.bubble-btn:hover {
+  border-color: #93c5fd;
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.bubble-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+/* 文字版下漂浮的回切按钮 */
+.bubble-float {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+  padding: 8px 14px;
+  border: 1px solid var(--vp-c-brand-1);
+  border-radius: 999px;
+  background: var(--vp-c-bg-soft-up);
+  color: var(--vp-c-brand-1);
+  font-family: var(--vp-font-family-base);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+}
+
+.bubble-notice {
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  max-width: 920px;
+}
+
+/* ---------- HUD ---------- */
+
+.bubble-hud {
+  position: absolute;
+  top: calc(var(--vp-nav-height, 64px) + 12px);
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 10px 16px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  background: rgba(9, 14, 28, 0.72);
+  backdrop-filter: blur(10px);
+  z-index: 3;
+}
+
+.bubble-hud__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.bubble-hud__item i {
+  font-style: normal;
+  color: #94a3b8;
+}
+
+.bubble-hud__item b {
+  color: #f8fafc;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 成就 ---------- */
+
+.bubble-ach {
+  position: absolute;
+  top: calc(var(--vp-nav-height, 64px) + 58px);
+  left: 16px;
+  width: 232px;
+  padding: 12px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 14px;
+  background: rgba(9, 14, 28, 0.66);
+  backdrop-filter: blur(10px);
+  z-index: 3;
+}
+
+.bubble-ach__title {
+  margin: 0 0 8px;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.bubble-ach ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bubble-ach li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 0 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.bubble-ach li b {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.bubble-ach li.done b {
+  color: #7dd3fc;
+}
+
+.bubble-ach li.done span {
+  color: #cbd5e1;
+}
+
+/* ---------- 操作提示 ---------- */
+
+.bubble-hints {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  margin: 0;
+  color: #94a3b8;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.bubble-stage.hud-off .bubble-hud,
+.bubble-stage.hud-off .bubble-ach,
+.bubble-stage.hud-off .bubble-hints {
+  display: none;
+}
+
+/* ---------- 信息面板 ---------- */
+
+.bubble-panel {
+  position: absolute;
+  top: calc(var(--vp-nav-height, 64px) + 64px);
+  right: 16px;
+  width: 372px;
+  max-height: calc(100vh - var(--vp-nav-height, 64px) - 110px);
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 16px;
+  background: rgba(9, 14, 28, 0.9);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+  color: #e2e8f0;
+  z-index: 4;
+  outline: none;
+}
+
+.bubble-panel:focus-visible {
+  border-color: #93c5fd;
+}
+
+.bubble-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.bubble-panel__title {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bubble-panel__period {
+  color: #94a3b8;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+}
+
+.bubble-panel__close {
+  margin-left: auto;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: #94a3b8;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bubble-panel__close:hover {
+  color: #f8fafc;
+}
+
+.bubble-panel__body {
+  margin: 0 0 10px;
+  color: #cbd5e1;
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+
+.bubble-panel__points {
+  margin: 0 0 12px;
+  padding-left: 0;
+  list-style: none;
+}
+
+.bubble-panel__points li {
+  position: relative;
+  margin: 8px 0;
+  padding-left: 16px;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.bubble-panel__points li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.74em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #60a5fa;
+}
+
+.bubble-panel__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+.bubble-panel__tag {
+  padding: 3px 9px;
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.16);
+  color: #bfdbfe;
+  font-family: var(--vp-font-family-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.bubble-panel__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 4px;
+}
+
+.bubble-panel__links a {
+  color: #7dd3fc;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bubble-panel__links a:hover {
+  text-decoration: underline;
+}
+
+.bubble-panel-enter-active,
+.bubble-panel-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.bubble-panel-enter-from,
+.bubble-panel-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+/* ---------- 成就 toast ---------- */
+
+.bubble-toasts {
+  position: absolute;
+  right: 16px;
+  bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.bubble-toast {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  border-radius: 12px;
+  background: rgba(12, 20, 40, 0.92);
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.5);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  animation: bubble-toast-in 0.24s ease;
+}
+
+.bubble-toast b {
+  color: #7dd3fc;
+  font-size: 12.5px;
+}
+
+@keyframes bubble-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- 成绩卡 ---------- */
+
+.bubble-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px 24px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 18px;
+  background: rgba(9, 14, 28, 0.94);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.6);
+  text-align: center;
+  z-index: 5;
+}
+
+.bubble-card h3 {
+  margin: 0 0 14px;
+  color: #f8fafc;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.bubble-card__stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.bubble-card__stats div {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.bubble-card__stats dt {
+  color: #94a3b8;
+  font-size: 11.5px;
+}
+
+.bubble-card__stats dd {
+  margin: 2px 0 0;
+  color: #f8fafc;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bubble-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin-bottom: 14px;
+}
+
+.bubble-card__links a {
+  color: #7dd3fc;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bubble-card__links a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 无障碍 ---------- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 移动端：面板改底部抽屉 ---------- */
+
+@media (max-width: 720px) {
+  .bubble-bar {
+    left: 10px;
+    gap: 6px;
+  }
+
+  .bubble-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+
+  .bubble-hud {
+    top: calc(var(--vp-nav-height, 64px) + 52px);
+    right: 10px;
+    left: 10px;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 8px 12px;
+  }
+
+  .bubble-hud__item b {
+    font-size: 13px;
+  }
+
+  /* 窄屏上成就清单默认收起，需要时用按钮弹出浮层 */
+  .bubble-ach {
+    display: none;
+  }
+
+  .bubble-stage.ach-open .bubble-ach {
+    display: block;
+    top: calc(var(--vp-nav-height, 64px) + 92px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 52vh;
+    overflow-y: auto;
+  }
+
+  .bubble-ach li {
+    margin-bottom: 5px;
+  }
+
+  /* 窄屏上提示会压住气泡，直接收起来（按钮上还有） */
+  .bubble-hints {
+    display: none;
+  }
+
+  .bubble-panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 52vh;
+    padding: 16px 16px 18px;
+  }
+
+  .bubble-toasts {
+    top: auto;
+    bottom: 12px;
+    right: 8px;
+    left: auto;
+  }
+
+  .bubble-toast {
+    max-width: 70vw;
+  }
+}
+
+/* ---------- 降低动效 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble-panel-enter-active,
+  .bubble-panel-leave-active,
+  .bubble-toast {
+    animation: none;
+    transition: none;
+  }
+}

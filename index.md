@@ -123,3 +123,7 @@ features:
 </div>
 
 </div>
+
+<ClientOnly>
+  <BubbleGame />
+</ClientOnly>

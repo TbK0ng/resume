@@ -582,3 +582,33 @@ ul.points {
     text-align: left;
   }
 }
+
+/* ---------- 气泡宇宙：3D 模式藏起文字版，打印时强制展开 ----------
+ * 内容仍然是 index.md 渲染出来的正文，只是前端隐藏；
+ * 爬虫、无 JS 访客、Ctrl+P 打印看到的都是文字版。
+ */
+
+html.bubble-mode body {
+  overflow: hidden;
+}
+
+html.bubble-mode .VPHomeHero,
+html.bubble-mode .VPHomeFeatures,
+html.bubble-mode .resume,
+html.bubble-mode .VPFooter {
+  display: none !important;
+}
+
+@media print {
+  html.bubble-mode .bubble-stage,
+  html.bubble-mode .bubble-float,
+  html.bubble-mode .bubble-notice {
+    display: none !important;
+  }
+
+  html.bubble-mode .VPHomeHero,
+  html.bubble-mode .VPHomeFeatures,
+  html.bubble-mode .resume {
+    display: revert !important;
+  }
+}
