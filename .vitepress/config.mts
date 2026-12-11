@@ -25,6 +25,17 @@ export default defineConfig({
   srcExclude: ['README.md'],
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}mark.svg` }],
+    // 霞鹜文楷正文字重先预载，避免首屏先用系统字体再跳字
+    [
+      'link',
+      {
+        rel: 'preload',
+        href: `${base}fonts/lxgwwenkai-regular.woff2`,
+        as: 'font',
+        type: 'font/woff2',
+        crossorigin: '',
+      },
+    ],
     ['meta', { name: 'theme-color', content: '#2563eb' }],
     ['meta', { name: 'author', content: '曹靖' }],
     ['meta', { property: 'og:type', content: 'profile' }],
