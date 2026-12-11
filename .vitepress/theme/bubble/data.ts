@@ -1,7 +1,7 @@
 /**
  * 气泡宇宙的唯一内容来源。
  * 文案一条条对应 index.md（文字版），改简历内容时这两处要一起改：
- * index.md 决定文字版/打印/爬虫看到的东西，这里决定 3D 气泡与信息面板里的东西。
+ * index.md 决定文字版/打印/爬虫看到的东西，这里决定 3D 气泡、信息面板与时间轴里的东西。
  */
 
 export interface BubbleLink {
@@ -11,21 +11,38 @@ export interface BubbleLink {
   external?: boolean
 }
 
+/** 6 个分类色相。CSS 里的 --bx-tone-* 与这里的键一一对应，气泡/光晕/粒子/eyebrow/时间轴共用 */
+export type ToneKey = 'basic' | 'edu' | 'skill' | 'proj' | 'self' | 'contact'
+
+export const TONES: Record<ToneKey, { label: string; short: string }> = {
+  basic: { label: '基本信息', short: '基本' },
+  edu: { label: '教育背景', short: '教育' },
+  skill: { label: '专业技能', short: '技能' },
+  proj: { label: '项目经历', short: '项目' },
+  self: { label: '自我评价', short: '评价' },
+  contact: { label: '联系方式', short: '联系' },
+}
+
+export const TONE_KEYS = Object.keys(TONES) as ToneKey[]
+
 export interface BubbleNode {
-  /** 稳定 id，收集与 localStorage 都靠它 */
+  /** 稳定 id，收集、深链与 localStorage 都靠它 */
   id: string
   /** 所属分类 id，由 CATEGORIES 构建时补上，用于连击判定 */
   parentId?: string
   /** 气泡里显示的短标签 */
   label: string
+  /** 气泡里的副标签，如 `03 · 技能`；也用作面板的 eyebrow 前缀 */
+  eyebrow?: string
+  /** 悬停时浮出的一行摘要 */
+  hoverHint?: string
   title?: string
   period?: string
   body?: string[]
   tags?: string[]
   points?: string[]
   links?: BubbleLink[]
-  /** 色相偏移 0–1，让分类之间有色差 */
-  tone?: number
+  tone?: ToneKey
   size?: 'lg' | 'md' | 'sm'
   children?: BubbleNode[]
 }
@@ -35,6 +52,9 @@ export const HELLO: BubbleNode = {
   id: 'hello',
   label: '曹靖',
   title: '曹靖',
+  eyebrow: '简历',
+  hoverHint: '点我，拆开这份简历',
+  tone: 'basic',
   size: 'lg',
   body: [
     'Agent 应用开发 · 上下文工程与证据链',
@@ -52,6 +72,7 @@ const SKILL_AGENT: BubbleNode = {
   id: 'skill.agent',
   label: 'Agent 工程',
   title: 'Agent 工程',
+  hoverHint: '把「模型记住什么」当工程问题',
   tags: [
     '上下文工程',
     'harness 机制',
@@ -69,6 +90,7 @@ const SKILL_RAG: BubbleNode = {
   id: 'skill.rag',
   label: 'RAG 与证据链',
   title: 'RAG 与证据链',
+  hoverHint: '排名、证据完整、结论正确是三件事',
   tags: [
     'BGE-M3 + BM25 混合召回',
     'RRF 融合',
@@ -86,6 +108,7 @@ const SKILL_MODEL: BubbleNode = {
   id: 'skill.model',
   label: '模型部署与微调',
   title: '模型部署与微调',
+  hoverHint: '本地跑得动、调得通',
   tags: [
     'llama.cpp（kvmem 分支）',
     'qwen 3.8 27B 本地部署',
@@ -99,6 +122,7 @@ const SKILL_BACKEND: BubbleNode = {
   id: 'skill.backend',
   label: '后端与工程化',
   title: '后端与工程化',
+  hoverHint: 'Linux 8 年 · 全栈落地',
   tags: [
     'Python',
     'Go',
@@ -126,12 +150,14 @@ const RAW_CATEGORIES: BubbleNode[] = [
     id: 'basic',
     label: '基本信息',
     title: '基本信息',
+    hoverHint: '岗位 · 到岗 · 城市',
     body: ['哈尔滨工业大学 · 电子信息（专硕，2.5 年制）｜2028 届 · 硕士在读'],
     children: [
       {
         id: 'basic.role',
         label: '求职意向',
         title: '求职意向与到岗信息',
+        hoverHint: 'Agent 开发实习 · 随时到岗',
         tags: [
           'Agent 应用开发工程师 · 日常实习',
           '随时到岗',
@@ -147,11 +173,13 @@ const RAW_CATEGORIES: BubbleNode[] = [
     id: 'edu',
     label: '教育背景',
     title: '教育背景',
+    hoverHint: '哈工大本科 + 硕士',
     children: [
       {
         id: 'edu.timeline',
         label: '教育时间线',
         title: '教育背景',
+        hoverHint: '2021.09 本科 → 2028.03 硕士',
         points: [
           '哈尔滨工业大学 · 电子信息（专硕，2.5 年制）｜2025.09 – 2028.03：硕士在读，2028 届。方向围绕大模型应用工程：Agent 编排、检索与评测。',
           '哈尔滨工业大学 · 计算机科学与技术（本科）｜2021.09 – 2025.06：计算机系统、网络与工程基础；期间开始长期使用 Linux 与开源工具链。',
@@ -163,17 +191,20 @@ const RAW_CATEGORIES: BubbleNode[] = [
     id: 'skill',
     label: '专业技能',
     title: '专业技能',
+    hoverHint: '四块工程能力',
     children: [SKILL_AGENT, SKILL_RAG, SKILL_MODEL, SKILL_BACKEND],
   },
   {
     id: 'proj',
     label: '项目经历',
     title: '项目经历',
+    hoverHint: '两个自己设计并实现的项目',
     children: [
       {
         id: 'proj.myflow',
         label: 'myflow',
         title: 'myflow',
+        hoverHint: '上下文状态机的 Agent Harness',
         period: '2026.10 – 至今',
         body: [
           '基于上下文状态机的编码 Agent Harness · 独立设计与开发',
@@ -191,6 +222,7 @@ const RAW_CATEGORIES: BubbleNode[] = [
         id: 'proj.paknow',
         label: 'PAknow',
         title: 'PAknow',
+        hoverHint: '原文证据约束模型复核',
         period: '2026.10 – 至今',
         body: [
           '价格行为学（PA）复盘软件中的原文证据链 · 独立设计与开发',
@@ -210,11 +242,13 @@ const RAW_CATEGORIES: BubbleNode[] = [
     id: 'self',
     label: '自我评价',
     title: '自我评价',
+    hoverHint: '判断力 · 学习 · 沟通',
     children: [
       {
         id: 'self.review',
         label: '四条评价',
         title: '自我评价',
+        hoverHint: '四条，来自实际项目',
         points: [
           '判断力强，责任心强：擅长多角度评估，甄选最佳方案完成任务。',
           '注重综合能力：技术之外，能弄清楚项目 / 用户真正要的是什么。',
@@ -228,11 +262,13 @@ const RAW_CATEGORIES: BubbleNode[] = [
     id: 'contact',
     label: '联系方式',
     title: '联系方式',
+    hoverHint: '电话 / 邮箱 / GitHub',
     children: [
       {
         id: 'contact.me',
         label: '联系方式',
         title: '联系方式',
+        hoverHint: '直接联系我',
         links: [
           { text: '198 0430 0413', href: 'tel:+8619804300413', external: true },
           { text: '030228abcdef@gmail.com', href: 'mailto:030228abcdef@gmail.com', external: true },
@@ -244,36 +280,109 @@ const RAW_CATEGORIES: BubbleNode[] = [
   },
 ]
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
 /** L1：6 个分类气泡，children 是 L2 */
 export const CATEGORIES: BubbleNode[] = RAW_CATEGORIES.map((cat, i) => {
-  cat.tone = i / RAW_CATEGORIES.length
+  cat.tone = TONE_KEYS[i]
   cat.size = 'md'
+  cat.eyebrow = pad2(i + 1)
   for (const child of cat.children ?? []) {
     child.parentId = cat.id
-    child.tone = cat.tone + 0.06
+    child.tone = cat.tone
     child.size = child.size ?? 'sm'
+    child.eyebrow = `${pad2(i + 1)} · ${TONES[cat.tone].short}`
   }
   return cat
 })
 
-/** 10 个 L2 id，进度条与完成判定都从这里算，不手抄 */
+/** 10 个 L2 id，进度环与完成判定都从这里算，不手抄 */
 export const LEAF_IDS: string[] = CATEGORIES.flatMap((c) => (c.children ?? []).map((n) => n.id))
 
 export const CATEGORY_IDS: string[] = CATEGORIES.map((c) => c.id)
+
+const ALL_NODES: BubbleNode[] = [HELLO, ...CATEGORIES, ...CATEGORIES.flatMap((c) => c.children ?? [])]
+
+export function nodeById(id: string): BubbleNode | undefined {
+  return ALL_NODES.find((n) => n.id === id)
+}
+
+/** `01 · 基本信息`，面板 eyebrow 用；找不到分类时返回 undefined */
+export function eyebrowFor(node: BubbleNode): string | undefined {
+  const catId = node.parentId ?? (CATEGORIES.some((c) => c.id === node.id) ? node.id : null)
+  if (!catId) return undefined
+  const index = CATEGORIES.findIndex((c) => c.id === catId)
+  if (index < 0) return undefined
+  const tone = CATEGORIES[index].tone ?? 'basic'
+  return `${pad2(index + 1)} · ${TONES[tone].label}`
+}
 
 /** 全收集后出现的彩蛋 */
 export const EGG: BubbleNode = {
   id: 'egg',
   label: '彩蛋',
   title: '彩蛋 · 十颗气泡全拆完',
+  eyebrow: '彩蛋',
+  hoverHint: '我还能聊点什么',
   size: 'md',
-  tone: 0.52,
-  body: [
-    '十颗气泡都拆完了。想聊 Agent 工程、原文证据链，或者直接约个面试，随时联系。',
-  ],
+  tone: 'proj',
+  body: ['十颗气泡都拆完了。想聊 Agent 工程、原文证据链，或者直接约个面试，随时联系。'],
   links: [
     { text: '下载 PDF 简历', href: '/resume.pdf' },
     { text: 'GitHub', href: 'https://github.com/TbK0ng', external: true },
     { text: '邮箱', href: 'mailto:030228abcdef@gmail.com', external: true },
   ],
 }
+
+export interface TimelineItem {
+  id: string
+  date: string
+  title: string
+  detail: string
+  /** 有对应气泡时，卡片里可以直接跳回那颗气泡 */
+  nodeId?: string
+  tone: ToneKey
+}
+
+/** 叙事轨道（T 键）：教育 / 项目 / 现在，一条可导航的时间线 */
+export const TIMELINE: TimelineItem[] = [
+  {
+    id: 'bachelor',
+    date: '2021.09',
+    title: '哈工大 · 计算机科学与技术（本科）',
+    detail: '计算机系统、网络与工程基础；期间开始长期使用 Linux 与开源工具链。',
+    tone: 'edu',
+  },
+  {
+    id: 'master',
+    date: '2025.09',
+    title: '哈工大 · 电子信息（专硕，2.5 年制）',
+    detail: '硕士在读，2028 届。方向围绕大模型应用工程：Agent 编排、检索与评测。',
+    tone: 'edu',
+  },
+  {
+    id: 'myflow',
+    date: '2026.10',
+    title: 'myflow · 上下文状态机的 Agent Harness',
+    detail:
+      '独立设计并实现：计划、批准、实施、验证、归档做成状态文件里的状态机，每轮只注入这一轮该看的上下文。',
+    nodeId: 'proj.myflow',
+    tone: 'proj',
+  },
+  {
+    id: 'paknow',
+    date: '2026.10',
+    title: 'PAknow · 原文证据链',
+    detail: '先规则筛出关键位候选，再用书籍原文证据约束模型复核，并随行情逐根回放。',
+    nodeId: 'proj.paknow',
+    tone: 'proj',
+  },
+  {
+    id: 'now',
+    date: '2026.12',
+    title: '现在 · 求职中',
+    detail: '寻找 Agent 应用开发日常实习：杭州 / 上海 / 深圳，随时到岗。',
+    nodeId: 'contact.me',
+    tone: 'contact',
+  },
+]

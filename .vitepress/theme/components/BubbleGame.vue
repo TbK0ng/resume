@@ -1,31 +1,47 @@
 <script setup lang="ts">
 /**
- * 气泡宇宙的外壳：canvas 容器、HUD、信息面板、成就、成绩卡、文字版切换。
- * three.js 只在 onMounted 里动态 import，进的是懒加载 chunk，不影响首屏。
+ * 气泡宇宙的编排层：scene 生命周期、游戏状态接线、开场与首访引导、
+ * 深链同步、巡游 / 时间轴 / 帮助三个模式的开关。
+ * 具体渲染在 bubble/scene.ts，纯逻辑在 bubble/game.ts，视觉件各自成组件。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
 import { ACHIEVEMENTS, createGame } from '../bubble/game.ts'
-import { EGG, type BubbleLink, type BubbleNode } from '../bubble/data.ts'
-import type { BubbleScene, SceneEvent } from '../bubble/scene.ts'
+import {
+  CATEGORIES,
+  EGG,
+  TIMELINE,
+  TONES,
+  nodeById,
+  type BubbleNode,
+} from '../bubble/data.ts'
+import { crumbsFor, hashFor, isValidPath, nodePath, parseHash, resolvePath, scenePath } from '../bubble/router.ts'
+import { readTheme, watchTheme } from '../bubble/theme.ts'
+import type { BubbleScene, LevelName, SceneEvent } from '../bubble/scene.ts'
+import BubbleHud from './BubbleHud.vue'
+import BubblePanel from './BubblePanel.vue'
+import TimelineTrack from './TimelineTrack.vue'
+import HelpOverlay from './HelpOverlay.vue'
 
 type Mode = 'bubble' | 'text'
 
 const MODE_KEY = 'resume-bubble-mode'
+const SEEN_KEY = 'resume-bubble-seen'
+const TITLE = '曹靖 · 简历'
 
-function readMode(): Mode {
+function readString(key: string): string | null {
   try {
-    return localStorage.getItem(MODE_KEY) === 'text' ? 'text' : 'bubble'
+    return localStorage.getItem(key)
   } catch {
-    return 'bubble'
+    return null
   }
 }
 
-function writeMode(mode: Mode) {
+function writeString(key: string, value: string) {
   try {
-    localStorage.setItem(MODE_KEY, mode)
+    localStorage.setItem(key, value)
   } catch {
-    // 隐私模式下写不进去，只影响「记住上次选择」
+    // 隐私模式写不进去，只影响「记住上次选择」
   }
 }
 
@@ -43,79 +59,131 @@ function hasWebGL() {
   }
 }
 
-const textMode = ref(readMode() === 'text')
-// setup 里同步打标记：不然会先闪一下文字版再跳到 3D
+const textMode = ref(readString(MODE_KEY) === 'text')
+// setup 里同步打标记，避免先闪一下文字版再跳到 3D
 if (!textMode.value && typeof document !== 'undefined') {
   document.documentElement.classList.add('bubble-mode')
 }
 
 const game = createGame()
 const snap = ref(game.snapshot())
+const path = ref<string[]>([])
+const level = ref<LevelName>('L0')
 const panel = ref<BubbleNode | null>(null)
-const panelEl = ref<HTMLElement | null>(null)
+const panelEl = ref<InstanceType<typeof BubblePanel> | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const toasts = ref<{ key: number; name: string; desc: string }[]>([])
 const showCard = ref(false)
 const live = ref('')
 const notice = ref('')
-/** 窄屏上成就清单默认收起来，需要时当浮层展开 */
 const achOpen = ref(false)
-/** 只有鼠标打开的 panel 才抢焦点：键盘用户要留在 canvas 上继续 Tab/Enter */
-let panelFocusWanted = false
+const tourOn = ref(false)
+const timelineOn = ref(false)
+const timelineIndex = ref(0)
+const helpOpen = ref(false)
+const introOn = ref(false)
+const hintVisible = ref(false)
+const narrow = ref(false)
 
 let scene: BubbleScene | null = null
+let unwatchTheme: (() => void) | null = null
 let hudTimer: number | undefined
 let toastSeq = 0
+let viewportMq: { mq: MediaQueryList; onViewport: (e: MediaQueryListEvent) => void } | null = null
+/** 鼠标打开的 panel 才抢焦点：键盘用户要留在 canvas 上继续 Tab/Enter */
+let panelFocusWanted = false
+/** 我们自己写 hash 时不要触发 hashchange 的重复处理 */
+let selfHash = false
 
 const timeText = computed(() => formatMs(snap.value.finishedMs ?? snap.value.elapsedMs))
-const bestText = computed(() =>
-  snap.value.bestMs === null ? '—' : formatMs(snap.value.bestMs)
-)
+const bestText = computed(() => (snap.value.bestMs === null ? '—' : formatMs(snap.value.bestMs)))
+const crumbs = computed(() => crumbsFor(path.value))
+const deepLink = computed(() => {
+  const hash = hashFor(path.value)
+  return hash ? `${location.origin}${location.pathname}${hash}` : `${location.origin}${location.pathname}`
+})
+
+const topTone = computed(() => {
+  const id = path.value[path.value.length - 1]
+  const node = id ? nodeById(id) : null
+  return node?.tone ?? 'basic'
+})
 
 function pushToast(achievement: { name: string; desc: string }) {
   const key = ++toastSeq
   toasts.value = [...toasts.value, { key, ...achievement }]
   window.setTimeout(() => {
     toasts.value = toasts.value.filter((t) => t.key !== key)
-  }, 3000)
+  }, 3200)
 }
 
-function linkHref(link: BubbleLink) {
-  return link.external ? link.href : withBase(link.href)
+function applyTitle() {
+  if (typeof document === 'undefined') return
+  const leaf = resolvePath(path.value)
+  document.title = leaf ? `${leaf.title ?? leaf.label} · ${TITLE}` : TITLE
 }
 
-function isBlank(link: BubbleLink) {
-  return Boolean(link.external) || link.href.endsWith('.pdf')
+function syncHash() {
+  if (typeof history === 'undefined') return
+  const hash = hashFor(path.value)
+  selfHash = true
+  history.replaceState(null, '', hash || location.pathname)
+  window.setTimeout(() => {
+    selfHash = false
+  }, 0)
 }
 
-function closePanel() {
-  panel.value = null
-  canvasEl.value?.focus()
+/** 打开某个节点后的统一收尾：路径、标题、hash、面板 */
+function trackOpen(node: BubbleNode, via: 'mouse' | 'key' | 'auto') {
+  if (node.id === 'hello') {
+    path.value = []
+  } else if (node.parentId) {
+    // path 全程用 hash 的两段式（['skill','rag']），完整 id 只在 scenePath 里拼
+    path.value = [node.parentId, node.id.split('.').pop() ?? node.id]
+  } else {
+    path.value = [node.id]
+  }
+  applyTitle()
+  syncHash()
+
+  const result = game.open(node, via)
+  snap.value = game.snapshot()
+  if (node.id !== 'hello') {
+    panelFocusWanted = via === 'mouse'
+    panel.value = node
+  }
+  for (const unlocked of result.unlocked) pushToast(unlocked)
+  if (result.finished) {
+    showCard.value = true
+    scene?.addEgg(EGG)
+  }
+  const name = node.title ?? node.label
+  live.value = result.collected
+    ? `${name}：已探索 ${snap.value.collected.length}/${snap.value.total}，得分 ${snap.value.score}，连击 ${result.combo}`
+    : `${name} 已展开`
 }
 
 function onSceneEvent(e: SceneEvent) {
   switch (e.type) {
-    case 'open': {
-      const result = game.open(e.node, e.via)
-      snap.value = game.snapshot()
-      if (e.node.id !== 'hello') {
-        panelFocusWanted = e.via === 'mouse'
-        panel.value = e.node
-      }
-      for (const unlocked of result.unlocked) pushToast(unlocked)
-      if (result.finished) {
-        showCard.value = true
-        scene?.addEgg(EGG)
-      }
-      const name = e.node.title ?? e.node.label
-      live.value = result.collected
-        ? `${name}：已收集 ${snap.value.collected.length}/${snap.value.total}，得分 ${snap.value.score}，连击 ${result.combo}`
-        : `${name} 已展开`
+    case 'open':
+      hideHint()
+      trackOpen(e.node, e.via)
       break
-    }
     case 'collapse':
       panel.value = null
+      if (e.level === 'L0') {
+        path.value = []
+        level.value = 'L0'
+      } else {
+        path.value = path.value.slice(0, 1)
+        level.value = 'L1'
+      }
+      applyTitle()
+      syncHash()
       live.value = e.level === 'L0' ? '回到核心气泡' : '回到分类层'
+      break
+    case 'level':
+      level.value = e.level
       break
     case 'focus':
       live.value = e.node
@@ -129,7 +197,25 @@ function onSceneEvent(e: SceneEvent) {
       if (panel.value) closePanel()
       else scene?.collapse()
       break
+    case 'intro-done':
+      introOn.value = false
+      break
+    case 'tour':
+      tourOn.value = e.on
+      live.value = e.on ? '开始自动巡游，任意操作即可接管' : '你已接管，巡游已停止'
+      break
   }
+}
+
+function closePanel() {
+  panel.value = null
+  canvasEl.value?.focus()
+}
+
+function hideHint() {
+  if (!hintVisible.value) return
+  hintVisible.value = false
+  writeString(SEEN_KEY, '1')
 }
 
 async function ensureScene(): Promise<boolean> {
@@ -141,6 +227,15 @@ async function ensureScene(): Promise<boolean> {
       reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
     scene.on(onSceneEvent)
+    scene.setTheme(readTheme())
+    unwatchTheme = watchTheme((theme) => scene?.setTheme(theme))
+
+    // 站点字体就位后重绘标签，3D 里的字才和页面同一套
+    void document.fonts
+      ?.load('600 64px "LXGW WenKai"')
+      .then(() => scene?.refreshLabels())
+      .catch(() => {})
+
     return true
   } catch {
     return false
@@ -154,65 +249,175 @@ function degrade(message: string) {
   if (typeof document !== 'undefined') document.documentElement.classList.remove('bubble-mode')
 }
 
-async function toggleText() {
-  if (!textMode.value) {
-    textMode.value = true
-    writeMode('text')
-    scene?.stop()
-    panel.value = null
-    showCard.value = false
-    document.documentElement.classList.remove('bubble-mode')
-    live.value = '已切换到文字版'
-    return
-  }
-
+async function enterBubbleMode() {
   document.documentElement.classList.add('bubble-mode')
   const fresh = !scene
   if (!(await ensureScene())) {
     degrade('这台设备的浏览器没有可用的 WebGL，已留在文字版；内容与打印样式不受影响。')
-    return
+    return false
   }
   notice.value = ''
   textMode.value = false
-  writeMode('bubble')
+  writeString(MODE_KEY, 'bubble')
   if (fresh) scene!.start()
   else scene!.resume()
-  live.value = '已切换到气泡版'
+  return true
+}
+
+async function toggleText() {
+  if (!textMode.value) {
+    textMode.value = true
+    writeString(MODE_KEY, 'text')
+    scene?.stop()
+    panel.value = null
+    showCard.value = false
+    timelineOn.value = false
+    document.documentElement.classList.remove('bubble-mode')
+    live.value = '已切换到文字版'
+    return
+  }
+  if (await enterBubbleMode()) live.value = '已切换到气泡版'
+}
+
+function toggleAch() {
+  game.setHudCollapsed(!snap.value.hudCollapsed)
+  achOpen.value = !snap.value.hudCollapsed
+  snap.value = game.snapshot()
+}
+
+function resetView() {
+  scene?.reset()
+  live.value = '视角已复位'
+}
+
+function toggleTour() {
+  if (tourOn.value) {
+    scene?.stopTour()
+    return
+  }
+  if (textMode.value) return
+  scene?.startTour()
+}
+
+function toggleTimeline() {
+  if (timelineOn.value) {
+    timelineOn.value = false
+    canvasEl.value?.focus()
+    return
+  }
+  if (textMode.value) return
+  timelineOn.value = true
+  panel.value = null
+  live.value = '打开叙事轨道'
+  for (const unlocked of game.markTimelineOpened()) pushToast(unlocked)
+  snap.value = game.snapshot()
+}
+
+function openHelp() {
+  helpOpen.value = true
+}
+
+function closeHelp() {
+  helpOpen.value = false
+  canvasEl.value?.focus()
+}
+
+function onCrumb(id: string) {
+  if (id === 'hello') {
+    scene?.toRoot()
+    path.value = []
+    level.value = 'L0'
+    applyTitle()
+    syncHash()
+    return
+  }
+  scene?.openPath([id])
+  panel.value = null
+}
+
+function onTimelineOpen(nodeId: string) {
+  timelineOn.value = false
+  void openNodeById(nodeId)
+}
+
+async function openNodeById(nodeId: string) {
+  if (textMode.value) await enterBubbleMode()
+  hideHint()
+  if (scene?.openPath(scenePath(nodePath(nodeId)))) {
+    const node = nodeById(nodeId)
+    if (node) {
+      trackOpen(node, 'auto')
+      live.value = `已打开 ${node.title ?? node.label}`
+    }
+    canvasEl.value?.focus()
+  }
+}
+
+async function copy(payload: { text: string; label: string }) {
+  try {
+    await navigator.clipboard.writeText(payload.text)
+    live.value = `已复制${payload.label}：${payload.text}`
+    pushToast({ name: `已复制${payload.label}`, desc: payload.text })
+  } catch {
+    live.value = `复制失败，请手动选中：${payload.text}`
+  }
 }
 
 function isNarrow() {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
 }
 
-function toggleHud() {
-  if (isNarrow()) {
-    achOpen.value = !achOpen.value
-    return
-  }
-  game.setHudCollapsed(!snap.value.hudCollapsed)
-  snap.value = game.snapshot()
-}
-
-function resetView() {
-  scene?.reset()
-}
-
 function onGlobalKey(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.metaKey || e.ctrlKey || e.altKey) return
   const target = e.target as HTMLElement | null
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
     return
   }
   const key = e.key.toLowerCase()
+
   if (key === 'g') {
     e.preventDefault()
     void toggleText()
-  } else if (key === 'h') {
+    return
+  }
+  if (key === '?') {
     e.preventDefault()
-    toggleHud()
-  } else if (e.key === 'Escape' && panel.value) {
+    helpOpen.value ? closeHelp() : openHelp()
+    return
+  }
+  if (helpOpen.value) {
+    if (key === 'escape') {
+      e.preventDefault()
+      closeHelp()
+    }
+    return
+  }
+  if (textMode.value) return
+  if (key === 'escape' && timelineOn.value) {
+    e.preventDefault()
+    timelineOn.value = false
+    canvasEl.value?.focus()
+    return
+  }
+  if (timelineOn.value) return
+  if (key === 'h') {
+    e.preventDefault()
+    toggleAch()
+  } else if (key === 'a') {
+    e.preventDefault()
+    toggleTour()
+  } else if (key === 't') {
+    e.preventDefault()
+    toggleTimeline()
+  } else if (key === 'escape' && panel.value) {
     e.preventDefault()
     closePanel()
+  } else if (/^[1-6]$/.test(key)) {
+    const cat = CATEGORIES[Number(key) - 1]
+    if (cat) {
+      e.preventDefault()
+      void openNodeById(cat.id)
+    }
   }
 }
 
@@ -223,29 +428,95 @@ watch(panel, async (node) => {
 })
 
 onMounted(async () => {
+  // 视口变化要跟着变：只看挂载时长会把「桌面挂了再缩窗口」和「直接窄屏访问」弄混
+  const mq = window.matchMedia('(max-width: 720px)')
+  const onViewport = (e: MediaQueryListEvent) => {
+    narrow.value = e.matches
+  }
+  narrow.value = mq.matches
+  mq.addEventListener('change', onViewport)
+  viewportMq = { mq, onViewport }
+
   hudTimer = window.setInterval(() => {
     snap.value = game.snapshot()
   }, 200)
-  window.addEventListener('keydown', onGlobalKey)
+  snap.value = game.snapshot()
+  achOpen.value = false
 
-  if (textMode.value) {
-    document.documentElement.classList.remove('bubble-mode')
+  window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('hashchange', onHashChange)
+
+  if (textMode.value || !hasWebGL()) {
+    if (textMode.value) document.documentElement.classList.remove('bubble-mode')
+    else degrade('这台设备的浏览器没有可用的 WebGL，已自动切到文字版；内容与打印样式不受影响。')
     return
   }
-  if (!hasWebGL()) {
-    degrade('这台设备的浏览器没有可用的 WebGL，已自动切到文字版；内容与打印样式不受影响。')
-    return
-  }
+
   if (!(await ensureScene())) {
     degrade('3D 场景加载失败，已自动切到文字版；内容与打印样式不受影响。')
     return
   }
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  introOn.value = !reduced
   scene!.start()
+  scene!.intro()
+  if (!readString(SEEN_KEY)) hintVisible.value = true
+
+  // 深链：等场景起好再按路径展开
+  const wanted = parseHash(location.hash)
+  if (wanted.length) {
+    if (isValidPath(wanted)) {
+      if (scene!.openPath(scenePath(wanted))) {
+        const node = resolvePath(wanted)
+        if (node) trackOpen(node, 'auto')
+      }
+    } else {
+      syncHash()
+    }
+  } else {
+    applyTitle()
+  }
+
+  // 空闲时预取（首屏已经稳定，点第一下不用等 chunk）
+  const prefetch = () => void import('../bubble/scene.ts')
+  if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch, { timeout: 2500 })
+  else window.setTimeout(prefetch, 1200)
 })
+
+function onHashChange() {
+  if (selfHash || textMode.value) return
+  const wanted = parseHash(location.hash)
+  if (!wanted.length) {
+    scene?.toRoot()
+    path.value = []
+    level.value = 'L0'
+    panel.value = null
+    applyTitle()
+    return
+  }
+  if (!isValidPath(wanted)) return
+  if (scene?.openPath(scenePath(wanted))) {
+    const node = resolvePath(wanted)
+    if (node) trackOpen(node, 'auto')
+  }
+}
+
+/** 开场期间任意输入即跳过 */
+function skipIntro() {
+  if (!introOn.value) return
+  introOn.value = false
+}
 
 onBeforeUnmount(() => {
   if (hudTimer) window.clearInterval(hudTimer)
+  if (viewportMq) {
+    viewportMq.mq.removeEventListener('change', viewportMq.onViewport)
+    viewportMq = null
+  }
   window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('hashchange', onHashChange)
+  unwatchTheme?.()
   scene?.destroy()
   scene = null
   document.documentElement.classList.remove('bubble-mode')
@@ -253,35 +524,35 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="bubble-root">
+  <div class="bubble-root" :data-tone="topTone">
     <p v-if="notice" class="bubble-notice">{{ notice }}</p>
-    <button
-      v-if="textMode && !notice"
-      type="button"
-      class="bubble-float"
-      @click="toggleText"
-    >
+    <button v-if="textMode && !notice" type="button" class="bubble-float" @click="toggleText">
       气泡版 ↑
     </button>
 
     <section
       class="bubble-stage"
       :class="{ 'hud-off': snap.hudCollapsed, 'ach-open': achOpen }"
+      @pointerdown="skipIntro"
     >
-      <div class="bubble-bar">
-        <button type="button" class="bubble-btn" @click="toggleText">
-          {{ textMode ? '气泡版' : '文字版' }}
-        </button>
-        <button
-          type="button"
-          class="bubble-btn"
-          :aria-pressed="isNarrow() ? achOpen : !snap.hudCollapsed"
-          @click="toggleHud"
-        >
-          {{ (isNarrow() ? achOpen : !snap.hudCollapsed) ? '收起成就' : '成就清单' }}
-        </button>
-        <button type="button" class="bubble-btn" @click="resetView">重置视角</button>
-      </div>
+      <BubbleHud
+        :snapshot="snap"
+        :time-text="timeText"
+        :best-text="bestText"
+        :crumbs="crumbs"
+        :level="level"
+        :text-mode="textMode"
+        :tour-on="tourOn"
+        :timeline-on="timelineOn"
+        :ach-open="achOpen"
+        @toggle-text="toggleText"
+        @open-help="openHelp"
+        @toggle-tour="toggleTour"
+        @toggle-timeline="toggleTimeline"
+        @reset="resetView"
+        @toggle-ach="toggleAch"
+        @crumb="onCrumb"
+      />
 
       <canvas
         ref="canvasEl"
@@ -289,89 +560,47 @@ onBeforeUnmount(() => {
         role="application"
         aria-label="简历气泡宇宙：用 Tab 在气泡间切换，Enter 打开，Esc 回退到上一层"
         tabindex="0"
+        @keydown="skipIntro"
       />
 
-      <div class="bubble-hud">
-        <span class="bubble-hud__item"><i>得分</i><b>{{ snap.score }}</b></span>
-        <span class="bubble-hud__item"><i>连击</i><b>{{ snap.combo }}</b></span>
-        <span class="bubble-hud__item">
-          <i>已收集</i><b>{{ snap.collected.length }}/{{ snap.total }}</b>
-        </span>
-        <span class="bubble-hud__item"><i>用时</i><b>{{ timeText }}</b></span>
-      </div>
-
-      <aside class="bubble-ach" aria-label="成就清单">
-        <h4 class="bubble-ach__title">成就 {{ snap.achievements.length }}/{{ ACHIEVEMENTS.length }}</h4>
-        <ul>
-          <li
-            v-for="item in ACHIEVEMENTS"
-            :key="item.id"
-            :class="{ done: snap.achievements.includes(item.id) }"
-          >
-            <b>{{ item.name }}</b>
-            <span>{{ item.desc }}</span>
-          </li>
-        </ul>
-      </aside>
-
-      <p class="bubble-hints">
-        拖拽环绕 · 滚轮缩放 · 点击气泡分裂 · Tab 选气泡 · Enter 打开 · Esc 回退 · R 复位 ·
-        G 文字版 · H 收起面板
-      </p>
-
-      <transition name="bubble-panel">
-        <aside
-          v-if="panel"
-          ref="panelEl"
-          class="bubble-panel"
-          tabindex="-1"
-          aria-labelledby="bubble-panel-title"
-        >
-          <div class="bubble-panel__head">
-            <h3 id="bubble-panel-title" class="bubble-panel__title">
-              {{ panel.title ?? panel.label }}
-            </h3>
-            <span v-if="panel.period" class="bubble-panel__period">{{ panel.period }}</span>
-            <button
-              type="button"
-              class="bubble-panel__close"
-              aria-label="关闭"
-              @click="closePanel"
-            >
-              ×
-            </button>
-          </div>
-          <p v-for="(text, i) in panel.body ?? []" :key="i" class="bubble-panel__body">
-            {{ text }}
-          </p>
-          <div v-if="panel.children?.length" class="bubble-panel__tags">
-            <span v-for="child in panel.children" :key="child.id" class="bubble-panel__tag">
-              {{ child.label }}
-            </span>
-          </div>
-          <ul v-if="panel.points?.length" class="bubble-panel__points">
-            <li v-for="(text, i) in panel.points" :key="i">{{ text }}</li>
-          </ul>
-          <div v-if="panel.tags?.length" class="bubble-panel__tags">
-            <span v-for="tag in panel.tags" :key="tag" class="bubble-panel__tag">{{ tag }}</span>
-          </div>
-          <div v-if="panel.links?.length" class="bubble-panel__links">
-            <a
-              v-for="link in panel.links"
-              :key="link.href"
-              :href="linkHref(link)"
-              :target="isBlank(link) ? '_blank' : undefined"
-              :rel="isBlank(link) ? 'noreferrer' : undefined"
-            >
-              {{ link.text }}
-            </a>
-          </div>
-        </aside>
+      <transition name="bubble-fade">
+        <div v-if="introOn" class="bubble-intro" aria-hidden="true" @click="skipIntro">
+          <p class="bubble-intro__name">曹靖</p>
+          <p class="bubble-intro__line">Agent 应用开发 · 上下文工程与证据链</p>
+        </div>
       </transition>
+
+      <transition name="bubble-fade">
+        <button v-if="hintVisible" type="button" class="bubble-hint" @click="hideHint">
+          <span class="bubble-hint__ring" aria-hidden="true" />
+          点我
+        </button>
+      </transition>
+
+      <BubblePanel
+        v-if="panel && !timelineOn"
+        ref="panelEl"
+        :node="panel"
+        :narrow="narrow"
+        :deep-link="deepLink"
+        @close="closePanel"
+        @copy="copy"
+      />
+
+      <TimelineTrack
+        v-if="timelineOn"
+        :items="TIMELINE"
+        :initial-index="timelineIndex"
+        @close="toggleTimeline"
+        @select="(i) => (timelineIndex = i)"
+        @open-node="onTimelineOpen"
+      />
+
+      <HelpOverlay :open="helpOpen" @close="closeHelp" />
 
       <div class="bubble-toasts" aria-hidden="true">
         <p v-for="toast in toasts" :key="toast.key" class="bubble-toast">
-          <b>成就解锁 · {{ toast.name }}</b>
+          <b>{{ toast.name }}</b>
           <span>{{ toast.desc }}</span>
         </p>
       </div>
@@ -391,6 +620,10 @@ onBeforeUnmount(() => {
         </div>
         <button type="button" class="bubble-btn" @click="showCard = false">继续逛</button>
       </div>
+
+      <p class="bubble-hints">
+        拖拽环绕 · 滚轮缩放 · 点击分裂 · Tab 选择 · Enter 打开 · A 巡游 · T 时间轴 · G 文字版 · ? 帮助
+      </p>
 
       <p class="sr-only" aria-live="polite">{{ live }}</p>
     </section>

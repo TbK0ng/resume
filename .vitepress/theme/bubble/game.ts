@@ -18,7 +18,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'keyboard-ninja', name: '键盘忍者', desc: '至少 10 次打开动作全部由键盘触发' },
   { id: 'speed60', name: '疾风 60 秒', desc: '60 秒内全收集' },
   { id: 'all-collected', name: '全收集', desc: '10 颗信息气泡全部打开' },
+  { id: 'timeline', name: '时间旅人', desc: '打开叙事轨道' },
 ]
+
+/** auto：巡游 / 深链 / 时间轴跳转，既不算键盘也不算鼠标 */
+export type OpenVia = 'mouse' | 'key' | 'auto'
 
 export interface GameState {
   startedAt: number | null
@@ -33,6 +37,7 @@ export interface GameState {
   achievements: string[]
   finishedMs: number | null
   bestMs: number | null
+  timelineOpened: boolean
 }
 
 export interface GameSnapshot extends GameState {
@@ -50,7 +55,9 @@ export interface OpenResult {
 }
 
 export interface Game {
-  open(node: BubbleNode, via: 'mouse' | 'key'): OpenResult
+  open(node: BubbleNode, via: OpenVia): OpenResult
+  /** 打开叙事轨道：解锁「时间旅人」 */
+  markTimelineOpened(): Achievement[]
   snapshot(): GameSnapshot
   elapsedMs(): number
   isComplete(): boolean
@@ -76,6 +83,7 @@ function emptyState(): GameState {
     achievements: [],
     finishedMs: null,
     bestMs: null,
+    timelineOpened: false,
   }
 }
 
@@ -163,14 +171,15 @@ export function createGame(
     if (state.keyboardOpens >= 10 && state.mouseOpens === 0) unlock('keyboard-ninja')
     if (state.finishedMs !== null && state.finishedMs <= 60_000) unlock('speed60')
     if (state.collected.length === LEAF_IDS.length) unlock('all-collected')
+    if (state.timelineOpened) unlock('timeline')
 
     return unlocked
   }
 
-  function open(node: BubbleNode, via: 'mouse' | 'key'): OpenResult {
+  function open(node: BubbleNode, via: OpenVia): OpenResult {
     if (state.startedAt === null) state.startedAt = now()
     if (via === 'key') state.keyboardOpens += 1
-    else state.mouseOpens += 1
+    else if (via === 'mouse') state.mouseOpens += 1
 
     let collected = false
     let scoreDelta = 0
@@ -214,6 +223,13 @@ export function createGame(
 
   return {
     open,
+    markTimelineOpened() {
+      if (state.startedAt === null) state.startedAt = now()
+      state.timelineOpened = true
+      const unlocked = evaluate()
+      persist()
+      return unlocked
+    },
     elapsedMs,
     isComplete: () => state.collected.length === LEAF_IDS.length,
     setHudCollapsed(collapsed) {

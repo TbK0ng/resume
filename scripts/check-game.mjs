@@ -5,7 +5,15 @@
 
 import assert from 'node:assert/strict'
 import { createGame, comboMultiplier, ACHIEVEMENTS } from '../.vitepress/theme/bubble/game.ts'
-import { CATEGORIES, LEAF_IDS } from '../.vitepress/theme/bubble/data.ts'
+import { CATEGORIES, LEAF_IDS, TIMELINE } from '../.vitepress/theme/bubble/data.ts'
+import {
+  crumbsFor,
+  hashFor,
+  isValidPath,
+  nodePath,
+  parseHash,
+  resolvePath,
+} from '../.vitepress/theme/bubble/router.ts'
 
 const HELLO = { id: 'hello', label: '曹靖' }
 const leaves = CATEGORIES.flatMap((c) => c.children ?? [])
@@ -219,8 +227,84 @@ check('storage 抛错时降级为内存', () => {
   assert.equal(game.snapshot().score, 100)
 })
 
-check('ACHIEVEMENTS 共 6 条', () => {
-  assert.equal(ACHIEVEMENTS.length, 6)
+check('ACHIEVEMENTS 共 7 条（含时间旅人）', () => {
+  assert.equal(ACHIEVEMENTS.length, 7)
+  assert.ok(ACHIEVEMENTS.some((a) => a.id === 'timeline'))
+})
+
+check('时间旅人：打开叙事轨道才解锁，且只解锁一次', () => {
+  const game = createGame({ storage: memoryStorage(), now })
+  assert.ok(!game.snapshot().achievements.includes('timeline'))
+  const first = game.markTimelineOpened()
+  assert.deepEqual(first.map((a) => a.id), ['timeline'])
+  assert.deepEqual(game.markTimelineOpened(), [])
+})
+
+check("via:'auto' 既不算键盘也不算鼠标", () => {
+  const game = createGame({ storage: memoryStorage(), now })
+  game.open(HELLO, 'auto')
+  for (const leaf of leaves) game.open(leaf, 'auto')
+  const snap = game.snapshot()
+  assert.equal(snap.keyboardOpens, 0)
+  assert.equal(snap.mouseOpens, 0)
+  assert.equal(snap.collected.length, LEAF_IDS.length)
+  assert.ok(!snap.achievements.includes('keyboard-ninja'))
+})
+
+check("键盘忍者：键盘打开 10 次 + 巡游 auto 打开，仍然解锁", () => {
+  const game = createGame({ storage: memoryStorage(), now })
+  game.open(HELLO, 'key')
+  for (const leaf of leaves) game.open(leaf, 'key')
+  game.open(leaves[0], 'auto')
+  const snap = game.snapshot()
+  assert.equal(snap.mouseOpens, 0)
+  assert.ok(snap.achievements.includes('keyboard-ninja'))
+})
+
+check('router：parseHash 兼容 #/ # 无斜杠 与非法输入', () => {
+  assert.deepEqual(parseHash('#/skill.agent'), ['skill', 'agent'])
+  assert.deepEqual(parseHash('#skill.agent'), ['skill', 'agent'])
+  assert.deepEqual(parseHash('#/skill'), ['skill'])
+  assert.deepEqual(parseHash(''), [])
+  assert.deepEqual(parseHash('#/'), [])
+  assert.deepEqual(parseHash('#/skill/agent'), ['skill', 'agent'])
+  assert.deepEqual(parseHash('#/skill.agent?x=1'), ['skill', 'agent?x=1'])
+})
+
+check('router：hashFor / nodePath 互为逆运算', () => {
+  assert.equal(hashFor(['skill', 'agent']), '#/skill.agent')
+  assert.equal(hashFor([]), '')
+  assert.deepEqual(nodePath('skill.agent'), ['skill', 'agent'])
+  for (const id of LEAF_IDS) {
+    assert.deepEqual(parseHash(hashFor(nodePath(id))), nodePath(id))
+  }
+})
+
+check('router：isValidPath 只认真实存在的层级', () => {
+  assert.ok(isValidPath([]))
+  assert.ok(isValidPath(['skill']))
+  assert.ok(isValidPath(['skill', 'agent']))
+  assert.ok(!isValidPath(['skill', 'nope']))
+  assert.ok(!isValidPath(['nope']))
+  assert.ok(!isValidPath(['skill', 'agent', 'extra']))
+})
+
+check('router：resolvePath / crumbsFor 给出面板节点与面包屑', () => {
+  assert.equal(resolvePath([]), null)
+  assert.equal(resolvePath(['skill'])?.id, 'skill')
+  assert.equal(resolvePath(['skill', 'agent'])?.id, 'skill.agent')
+  assert.equal(resolvePath(['skill', 'nope']), null)
+  const crumbs = crumbsFor(['skill', 'agent'])
+  assert.deepEqual(crumbs.map((c) => c.id), ['hello', 'skill', 'skill.agent'])
+  assert.deepEqual(crumbsFor([]).map((c) => c.id), ['hello'])
+})
+
+check('时间轴：节点指向真实气泡，节点 id 不重复', () => {
+  const ids = TIMELINE.map((t) => t.id)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const item of TIMELINE) {
+    if (item.nodeId) assert.ok(LEAF_IDS.includes(item.nodeId), `${item.nodeId} 不是 L2 节点`)
+  }
 })
 
 if (failures.length) {
