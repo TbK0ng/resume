@@ -21,6 +21,8 @@ export default defineConfig({
   // GitHub Pages 不会把 /foo 映射到 /foo.html，因此统一保留 .html 后缀
   cleanUrls: false,
   lastUpdated: false,
+  // README.md 是给仓库看的，不当成站点页面
+  srcExclude: ['README.md'],
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}mark.svg` }],
     ['meta', { name: 'theme-color', content: '#2563eb' }],
