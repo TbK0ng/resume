@@ -592,6 +592,24 @@ html.bubble-mode body {
   overflow: hidden;
 }
 
+/* 首屏：JS 到达之前先把底色铺成气泡舞台。
+ * 静态 HTML 是文字版首页，config.mts 里的同步脚本会在首帧之前打上
+ * html.bubble-mode + html.bubble-booting；这里的底色和 .bubble-stage 完全一致，
+ * 于是首帧就是气泡页，不会先闪一下文字版再切过去。
+ * 舞台进 DOM 后 BubbleGame 撤掉 .bubble-booting，两者同色，肉眼看不出切换。
+ */
+
+html.bubble-booting {
+  background-color: var(--bx-bg-1, #eef3fb);
+}
+
+html.bubble-booting body {
+  background:
+    radial-gradient(90ch 60ch at 78% 8%, var(--bx-glow-1), transparent 70%),
+    radial-gradient(70ch 50ch at 12% 88%, var(--bx-glow-2), transparent 72%),
+    linear-gradient(160deg, var(--bx-bg-1), var(--bx-bg-2));
+}
+
 html.bubble-mode .VPHomeHero,
 html.bubble-mode .VPHomeFeatures,
 html.bubble-mode .resume,

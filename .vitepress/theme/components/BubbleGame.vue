@@ -61,6 +61,8 @@ const textMode = ref(readString(MODE_KEY) === 'text')
 // setup 里同步打标记，避免先闪一下文字版再跳到 3D
 if (!textMode.value && typeof document !== 'undefined') {
   document.documentElement.classList.add('bubble-mode')
+  // 告诉 config.mts 里那段首屏脚本：JS 已经跑起来了，别退回文字版
+  document.documentElement.dataset.bubbleBoot = '1'
 }
 
 const game = createGame()
@@ -241,7 +243,17 @@ function degrade(message: string) {
   notice.value = message
   textMode.value = true
   scene?.stop()
-  if (typeof document !== 'undefined') document.documentElement.classList.remove('bubble-mode')
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.bubbleBoot = '1'
+    document.documentElement.classList.remove('bubble-mode', 'bubble-booting')
+  }
+}
+
+/** 舞台已经进 DOM：撤掉首屏兜底底色，接到真正的 canvas 上 */
+function markStageReady() {
+  if (typeof document === 'undefined') return
+  document.documentElement.dataset.bubbleBoot = '1'
+  document.documentElement.classList.remove('bubble-booting')
 }
 
 async function enterBubbleMode() {
@@ -438,6 +450,9 @@ watch(panel, async (node) => {
 })
 
 onMounted(async () => {
+  // 首屏兜底底色与 .bubble-stage 同色，这里换手不会看到跳变
+  markStageReady()
+
   // 视口变化要跟着变：只看挂载时长会把「桌面挂了再缩窗口」和「直接窄屏访问」弄混
   const mq = window.matchMedia('(max-width: 720px)')
   const onViewport = (e: MediaQueryListEvent) => {

@@ -12,6 +12,46 @@ const repo = 'https://github.com/TbK0ng'
 // 主题里的链接会自动加 base，这里只写站内路径
 const pdf = '/resume.pdf'
 
+/**
+ * 首屏防闪（FOUC）。
+ *
+ * 静态 HTML 渲染出来的是文字版首页，气泡宇宙要等客户端 JS 到达、BubbleGame 挂载
+ * 之后才出现，中间那一下就是「打开先闪一下文字版」。这里在 <head> 里同步打标记，
+ * 首帧就已经是气泡页的底：
+ *
+ * - 只注入首页；projects/*.html 没有气泡版，不能带这个 class（会藏掉页脚、锁滚动）
+ * - 存过「文字版」或没有 WebGL 的访客不打标记，看的还是文字版
+ * - 万一 JS 没跑起来（断网、chunk 挂了），8 秒后自动退回文字版，不留空白页
+ *
+ * 平时是同步执行、不阻塞渲染的几十微秒，换掉一次整页重排的闪屏。
+ */
+const bootScript = `
+(function () {
+  var root = document.documentElement
+  var mode = null
+  try { mode = localStorage.getItem('resume-bubble-mode') } catch (e) {}
+  if (mode === 'text') return
+  var webgl = false
+  try {
+    if (document.createElement('canvas').getContext('webgl2')) webgl = true
+    if (!webgl) {
+      var gl = document.createElement('canvas').getContext('webgl')
+      if (gl) {
+        webgl = true
+        var lose = gl.getExtension('WEBGL_lose_context')
+        if (lose) lose.loseContext()
+      }
+    }
+  } catch (e) {}
+  if (!webgl) return
+  root.classList.add('bubble-mode', 'bubble-booting')
+  window.setTimeout(function () {
+    if (root.getAttribute('data-bubble-boot') === '1') return
+    root.classList.remove('bubble-mode', 'bubble-booting')
+  }, 8000)
+})()
+`
+
 export default defineConfig({
   lang: 'zh-CN',
   title: '曹靖 · 简历',
@@ -23,6 +63,10 @@ export default defineConfig({
   lastUpdated: false,
   // README.md 是给仓库看的，不当成站点页面
   srcExclude: ['README.md'],
+  transformHead({ pageData }) {
+    // 只有首页是气泡页；别的页面注入这行会把正文/页脚藏起来
+    return pageData.relativePath === 'index.md' ? [['script', {}, bootScript]] : []
+  },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}mark.svg` }],
     // 霞鹜文楷正文字重先预载，避免首屏先用系统字体再跳字
