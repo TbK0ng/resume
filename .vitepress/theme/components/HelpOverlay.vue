@@ -3,9 +3,9 @@
  * 帮助浮层：一句「这是什么」+ 分组的操作表。
  * 面试官第一次进来最需要的其实就是这块，所以从工具栏与 `?` 都能打开。
  */
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 
-defineProps<{ open: boolean }>()
+const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const root = ref<HTMLElement | null>(null)
@@ -16,7 +16,7 @@ const GROUPS = [
     rows: [
       ['拖拽 / 单指', '环绕旋转'],
       ['滚轮 / 双指捏合', '推近拉远'],
-      ['W A S D 或方向键', '转视角'],
+      ['W S D 或方向键', '转视角'],
       ['Q / E', '缩放'],
       ['R', '视角复位'],
     ],
@@ -38,13 +38,15 @@ const GROUPS = [
       ['A', '自动巡游（任意输入接管）'],
       ['T', '叙事轨道：一条线看完这几年'],
       ['G', '文字版 / 气泡版'],
-      ['H', '收起或展开 HUD 与成就'],
+      ['H', '收起或展开成就清单'],
       ['?', '打开这块说明'],
     ],
   },
 ] as const
 
-onMounted(() => root.value?.focus())
+watch(() => props.open, (open) => {
+  if (open) root.value?.focus()
+}, { flush: 'post' })
 </script>
 
 <template>

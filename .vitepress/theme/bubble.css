@@ -12,7 +12,7 @@
   --bx-glow-2: rgba(123, 82, 214, 0.1);
   --bx-fg: #0f172a;
   --bx-fg-dim: #4c5a72;
-  --bx-fg-faint: #6b7a92;
+  --bx-fg-faint: #51617b;
   --bx-glass: rgba(255, 255, 255, 0.74);
   --bx-glass-strong: rgba(255, 255, 255, 0.9);
   --bx-glass-border: rgba(15, 23, 42, 0.1);
@@ -313,12 +313,6 @@ html.dark {
   backdrop-filter: blur(14px);
   box-shadow: var(--bx-shadow-sm);
   transition: opacity 240ms ease, transform 240ms ease;
-}
-
-.bubble-stage.hud-off .bubble-hud {
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
 }
 
 .bubble-ring {
@@ -1067,47 +1061,44 @@ kbd {
   color: var(--bx-fg-dim);
 }
 
-.bubble-hint {
+.bubble-entry {
   position: absolute;
   left: 50%;
-  top: 73%;
+  top: min(74%, calc(100% - 172px));
+  width: min(360px, calc(100% - 32px));
   transform: translate(-50%, 0);
   z-index: 6;
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: var(--bx-glass-strong);
-  border: 1px solid var(--bx-glass-border);
-  color: var(--bx-fg);
-  font: inherit;
-  font-size: 12.5px;
+  text-align: center;
+}
+
+.bubble-entry p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--bx-fg-dim);
+}
+
+.bubble-entry .bubble-btn {
+  padding: 12px 18px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  box-shadow: var(--bx-shadow-sm);
-  animation: bx-float 2.6s ease-in-out infinite;
 }
 
-.bubble-hint__ring {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--bx-accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--bx-accent) 60%, transparent);
-  animation: bx-pulse 2s ease-out infinite;
-}
-
-@keyframes bx-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bx-accent) 55%, transparent); }
-  70% { box-shadow: 0 0 0 14px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-
-@keyframes bx-float {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, -8px); }
+.bubble-hover-hint {
+  position: absolute;
+  bottom: 67px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--bx-glass-border);
+  border-radius: 16px;
+  background: var(--bx-glass-strong);
+  color: var(--bx-fg);
+  font-size: 13px;
+  pointer-events: none;
 }
 
 /* ---------- toast / 成绩卡 / 底部提示 ---------- */
@@ -1217,6 +1208,12 @@ kbd {
   margin-bottom: 18px;
 }
 
+.bubble-card__actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
 .bubble-card__links a {
   font-size: 12.5px;
   font-weight: 600;
@@ -1313,22 +1310,31 @@ kbd {
   .bubble-top {
     left: 12px;
     right: 12px;
+    top: calc(var(--bx-nav) + 8px);
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
   }
 
   .bubble-crumb {
-    max-width: 44vw;
+    max-width: none;
     font-size: 12px;
     padding: 5px 10px;
   }
 
   .bubble-crumb__item.is-current {
-    max-width: 26vw;
+    max-width: 40vw;
   }
 
   .bubble-actions {
     gap: 2px;
     padding: 4px 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .bubble-actions::-webkit-scrollbar {
+    display: none;
   }
 
   .bubble-btn--icon {
@@ -1349,7 +1355,7 @@ kbd {
     left: 12px;
     right: 12px;
     width: auto;
-    top: calc(var(--bx-nav) + 58px);
+    top: calc(var(--bx-nav) + 104px);
     max-height: 44vh;
   }
 
@@ -1458,8 +1464,8 @@ kbd {
 
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .bubble-hint,
-  .bubble-hint__ring,
+  .bubble-fade-enter-active,
+  .bubble-fade-leave-active,
   .bubble-pop,
   .bubble-timeline__line,
   .bubble-panel,

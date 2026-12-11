@@ -26,7 +26,7 @@ const current = computed(() => props.items[index.value])
 function go(delta: number) {
   const next = (index.value + delta + props.items.length) % props.items.length
   index.value = next
-  emit('select', next)
+  focusNode(next)
 }
 
 function focusNode(i = index.value) {
@@ -42,7 +42,7 @@ function onKeydown(e: KeyboardEvent) {
   } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
     e.preventDefault()
     go(-1)
-  } else if (e.key === 'Enter' || e.key === ' ') {
+  } else if ((e.key === 'Enter' || e.key === ' ') && nodeRefs.value.includes(e.target as HTMLButtonElement)) {
     e.preventDefault()
     if (current.value?.nodeId) emit('open-node', current.value.nodeId)
   } else if (e.key === 'Escape' || e.key.toLowerCase() === 't') {

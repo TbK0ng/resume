@@ -6,7 +6,6 @@
 import { computed, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
 import { ACHIEVEMENTS, type GameSnapshot } from '../bubble/game.ts'
-import { TONES } from '../bubble/data.ts'
 
 const props = defineProps<{
   snapshot: GameSnapshot
@@ -49,9 +48,6 @@ watch(() => props.snapshot.combo, (a, b) => {
   if (a !== b) comboKey.value++
 })
 
-const toneOf = (id: string) =>
-  (TONES as Record<string, { short: string } | undefined>)[id]?.short ?? id
-
 const levelText = computed(() =>
   props.level === 'L0' ? '核心层' : props.level === 'L1' ? '分类层' : '信息层'
 )
@@ -65,7 +61,7 @@ const pdfHref = withBase('/resume.pdf')
       <template v-for="(crumb, i) in crumbs" :key="crumb.id">
         <span v-if="i" class="bubble-crumb__sep" aria-hidden="true">›</span>
         <button
-          v-if="i < crumbs.length - 1"
+          v-if="i < crumbs.length - 1 || (crumb.id === 'hello' && level !== 'L0')"
           type="button"
           class="bubble-crumb__item"
           @click="emit('crumb', crumb.id)"
@@ -84,6 +80,7 @@ const pdfHref = withBase('/resume.pdf')
         class="bubble-btn bubble-btn--icon"
         :aria-pressed="tourOn"
         :title="tourOn ? '停止巡游' : '自动巡游（A）'"
+        @pointerdown.stop
         @click="emit('toggle-tour')"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">

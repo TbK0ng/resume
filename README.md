@@ -9,7 +9,7 @@
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # 产物在 .vitepress/dist
-npm run preview    # 预览构建结果
+npm run preview    # 预览构建结果，每次重新构建后重启预览服务
 npm run check      # 气泡宇宙的纯逻辑自检（Node 直接跑 bubble/game.ts）
 ```
 
@@ -24,7 +24,7 @@ npm run check      # 气泡宇宙的纯逻辑自检（Node 直接跑 bubble/game
 | 滚轮 / 双指捏合 / `Q` `E` | 缩放 |
 | 悬停 | 高亮气泡，浮出这一颗的摘要 |
 | 点击气泡 | 分裂展开 / 打开信息面板 |
-| `W A S D` `↑ ↓ ← →` | 转视角 |
+| `W S D` `↑ ↓ ← →` | 转视角 |
 | `Tab` / `Shift+Tab` | 在气泡间切换焦点 |
 | `Enter` / `Space` | 打开焦点气泡 |
 | `Esc` / `Backspace` | 关面板 → 回上一层 |
@@ -34,10 +34,10 @@ npm run check      # 气泡宇宙的纯逻辑自检（Node 直接跑 bubble/game
 | `?` | 操作说明浮层 |
 | `R` | 视角复位 |
 | `G` | 切文字版 / 切回气泡版 |
-| `H` | 收起或展开 HUD 与成就清单 |
+| `H` | 收起或展开成就清单 |
 
 - 游戏层：计时、连击（同类连续打开，倍数上限 5）、得分、7 条成就；
-  成就与历史最佳用时存在 `localStorage` 的 `resume-bubble-v1`。
+  成就与历史最佳用时存在 `localStorage` 的 `resume-bubble-v1`。全收集后，可从成绩卡或彩蛋面板隐藏本轮彩蛋，成绩和成就会保留。
 - **深链**：`/resume/#/skill.rag` 这类链接会直接展开到那颗气泡并打开面板，
   `document.title` 也跟着变；面板底部有「复制链接」。
 - **双主题**：颜色全部走 `bubble.css` 里的 `--bx-*` token，深色在 `html.dark`，
@@ -48,7 +48,7 @@ npm run check      # 气泡宇宙的纯逻辑自检（Node 直接跑 bubble/game
   `localStorage['resume-bubble-mode']`），或执行
   `localStorage.removeItem('resume-bubble-mode')` 后刷新；就算关掉 JS，
   页面里的正文（`index.md` 渲染结果）和打印样式也都还在。
-- three.js 只在首页**动态 import**，属于懒加载 chunk，空闲时预取；`projects/*.html` 与文字版首屏不受影响。
+- three.js 只在首页**动态 import**，属于懒加载 chunk；`projects/*.html` 与文字版首屏不受影响。
 - 无 WebGL 的设备会自动退回文字版并提示一行，不留空白。
 
 ## 改内容看哪里

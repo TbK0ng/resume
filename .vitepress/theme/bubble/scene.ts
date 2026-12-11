@@ -40,8 +40,11 @@ export interface BubbleScene {
   /** 直接回到 L0 */
   toRoot(): void
   addEgg(node: BubbleNode): void
+  hideEgg(): void
   /** 深链：['skill'] / ['skill','rag']，非法返回 false */
-  openPath(path: string[]): boolean
+  openPath(path: string[], via?: OpenVia): boolean
+  openCore(via: OpenVia): void
+  skipIntro(): void
   setTheme(theme: SceneTheme): void
   /** 字体加载完之后重绘所有标签 */
   refreshLabels(): void
@@ -537,11 +540,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
   }
 
   function setFocus(index: number) {
-    if (!current.length) {
-      focusIndex = -1
-    } else {
-      focusIndex = ((index % current.length) + current.length) % current.length
-    }
+    focusIndex = index >= 0 && index < current.length ? index : -1
     emitFocus()
   }
 
@@ -680,7 +679,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
     return (lv === 'L1' ? L1_SPREAD : L2_SPREAD) * spreadScale()
   }
 
-  function openPath(path: string[]): boolean {
+  function openPath(path: string[], via: OpenVia = 'auto'): boolean {
     const cat = CATEGORIES.find((c) => c.id === path[0])
     if (!cat) return false
     const leaf = path[1] ? (cat.children ?? []).find((n) => n.id === path[1]) : null
@@ -694,8 +693,8 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
     expandFrom(hello, 'auto')
     const catLive = current.find((l) => l.node.id === cat.id)
     if (!catLive) return false
+    expandFrom(catLive, leaf ? 'auto' : via)
     if (leaf) {
-      expandFrom(catLive, 'auto')
       const leafLive = current.find((l) => l.node.id === leaf.id)
       if (!leafLive) return false
       const index = current.indexOf(leafLive)
@@ -703,13 +702,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
         focusIndex = index
         emitFocus()
       }
-      activate(leafLive, 'auto')
-    } else {
-      const index = current.indexOf(catLive)
-      if (index >= 0) {
-        focusIndex = index
-        emitFocus()
-      }
+      activate(leafLive, via)
     }
     return true
   }
@@ -784,7 +777,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
         }
       }
     }
-    camGoal.azimuth += 0.12
+    if (!reduced) camGoal.azimuth += 0.12
     tourTimer = window.setTimeout(tourAdvance, TOUR_STEP_MS)
   }
 
@@ -965,7 +958,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
   function introSkip() {
     if (!introActive) return
     introActive = false
-    camGoal.radius = radiusFor('L0', SIZE_R.lg)
+    camGoal.radius = radiusFor(level, spreadOf(level))
     camGoal.polar = 1.48
     emit({ type: 'intro-done' })
   }
@@ -977,13 +970,18 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
   function onKeyDown(e: KeyboardEvent) {
     const key = e.key
     if (!e.metaKey && !e.ctrlKey) {
-      interrupt()
+      if (key.toLowerCase() !== 'a') interrupt()
       introSkip()
     }
     if (key === 'Tab') {
-      e.preventDefault()
       const dir = e.shiftKey ? -1 : 1
-      setFocus(focusIndex < 0 ? (dir > 0 ? 0 : current.length - 1) : focusIndex + dir)
+      const next = focusIndex < 0 ? (e.shiftKey ? current.length - 1 : 0) : focusIndex + dir
+      if (next >= 0 && next < current.length) {
+        e.preventDefault()
+        setFocus(next)
+      } else {
+        setFocus(-1)
+      }
       return
     }
     if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
@@ -1006,7 +1004,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
     }
     const k = key.toLowerCase()
     // A 让给「自动巡游」（Phase 2 P7），视角转动就用方向键
-    if (/^[qe+\-=]$/.test(k) || k.startsWith('arrow')) {
+    if (/^[wdsqe+\-=]$/.test(k) || k.startsWith('arrow')) {
       e.preventDefault()
       pressed.add(k)
     }
@@ -1023,7 +1021,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
 
   function updateCamera(dt: number) {
     const rot = 0.9 * dt
-    if (pressed.has('a') || pressed.has('arrowleft')) camGoal.azimuth += rot
+    if (pressed.has('arrowleft')) camGoal.azimuth += rot
     if (pressed.has('d') || pressed.has('arrowright')) camGoal.azimuth -= rot
     if (pressed.has('w') || pressed.has('arrowup')) camGoal.polar -= rot * 0.7
     if (pressed.has('s') || pressed.has('arrowdown')) camGoal.polar += rot * 0.7
@@ -1290,6 +1288,7 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
     },
     stop() {
       wanted = false
+      stopTour()
       applyLoop()
     },
     resume() {
@@ -1304,6 +1303,12 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
     startTour,
     stopTour,
     openPath,
+    openCore(via) {
+      if (level !== 'L0' || !current[0]) return
+      introSkip()
+      activate(current[0], via)
+    },
+    skipIntro: introSkip,
     setTheme: applyTheme,
     refreshLabels,
     debugStats: () => ({ stars: starCount, nebula: nebulaSprites.length, bubbles: lives.length, lowEnd }),
@@ -1313,6 +1318,20 @@ export function createScene(canvas: HTMLCanvasElement): BubbleScene {
       if (level !== 'L2') return
       const [egg] = spawn([node], levelOrigin, 0)
       current.push(egg)
+    },
+    hideEgg() {
+      eggNode = null
+      const focused = current[focusIndex]
+      current = current.filter((live) => live.node.id !== 'egg')
+      if (hovered?.node.id === 'egg') {
+        hovered = null
+        canvas.style.cursor = 'grab'
+        emit({ type: 'hover', node: null })
+      }
+      for (const live of [...lives]) {
+        if (live.node.id === 'egg') disposeLive(live)
+      }
+      setFocus(focused ? current.indexOf(focused) : -1)
     },
     destroy() {
       wanted = false

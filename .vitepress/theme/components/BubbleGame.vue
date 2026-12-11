@@ -11,13 +11,11 @@ import {
   CATEGORIES,
   EGG,
   TIMELINE,
-  TONES,
-  nodeById,
   type BubbleNode,
 } from '../bubble/data.ts'
 import { crumbsFor, hashFor, isValidPath, nodePath, parseHash, resolvePath, scenePath } from '../bubble/router.ts'
 import { readTheme, watchTheme } from '../bubble/theme.ts'
-import type { BubbleScene, LevelName, SceneEvent } from '../bubble/scene.ts'
+import type { BubbleScene, LevelName, OpenVia, SceneEvent } from '../bubble/scene.ts'
 import BubbleHud from './BubbleHud.vue'
 import BubblePanel from './BubblePanel.vue'
 import TimelineTrack from './TimelineTrack.vue'
@@ -83,6 +81,7 @@ const timelineIndex = ref(0)
 const helpOpen = ref(false)
 const introOn = ref(false)
 const hintVisible = ref(false)
+const hovered = ref<BubbleNode | null>(null)
 const narrow = ref(false)
 
 let scene: BubbleScene | null = null
@@ -92,8 +91,6 @@ let toastSeq = 0
 let viewportMq: { mq: MediaQueryList; onViewport: (e: MediaQueryListEvent) => void } | null = null
 /** 鼠标打开的 panel 才抢焦点：键盘用户要留在 canvas 上继续 Tab/Enter */
 let panelFocusWanted = false
-/** 我们自己写 hash 时不要触发 hashchange 的重复处理 */
-let selfHash = false
 
 const timeText = computed(() => formatMs(snap.value.finishedMs ?? snap.value.elapsedMs))
 const bestText = computed(() => (snap.value.bestMs === null ? '—' : formatMs(snap.value.bestMs)))
@@ -103,11 +100,7 @@ const deepLink = computed(() => {
   return hash ? `${location.origin}${location.pathname}${hash}` : `${location.origin}${location.pathname}`
 })
 
-const topTone = computed(() => {
-  const id = path.value[path.value.length - 1]
-  const node = id ? nodeById(id) : null
-  return node?.tone ?? 'basic'
-})
+const topTone = computed(() => resolvePath(path.value)?.tone ?? 'basic')
 
 function pushToast(achievement: { name: string; desc: string }) {
   const key = ++toastSeq
@@ -126,25 +119,16 @@ function applyTitle() {
 function syncHash() {
   if (typeof history === 'undefined') return
   const hash = hashFor(path.value)
-  selfHash = true
-  history.replaceState(null, '', hash || location.pathname)
-  window.setTimeout(() => {
-    selfHash = false
-  }, 0)
+  history.replaceState(history.state, '', location.pathname + location.search + hash)
 }
 
 /** 打开某个节点后的统一收尾：路径、标题、hash、面板 */
 function trackOpen(node: BubbleNode, via: 'mouse' | 'key' | 'auto') {
-  if (node.id === 'hello') {
-    path.value = []
-  } else if (node.parentId) {
-    // path 全程用 hash 的两段式（['skill','rag']），完整 id 只在 scenePath 里拼
-    path.value = [node.parentId, node.id.split('.').pop() ?? node.id]
-  } else {
-    path.value = [node.id]
+  if (node.id !== 'egg') {
+    path.value = node.id === 'hello' ? [] : nodePath(node.id)
+    applyTitle()
+    syncHash()
   }
-  applyTitle()
-  syncHash()
 
   const result = game.open(node, via)
   snap.value = game.snapshot()
@@ -166,7 +150,7 @@ function trackOpen(node: BubbleNode, via: 'mouse' | 'key' | 'auto') {
 function onSceneEvent(e: SceneEvent) {
   switch (e.type) {
     case 'open':
-      hideHint()
+      if (e.via !== 'auto') hideHint()
       trackOpen(e.node, e.via)
       break
     case 'collapse':
@@ -175,7 +159,7 @@ function onSceneEvent(e: SceneEvent) {
         path.value = []
         level.value = 'L0'
       } else {
-        path.value = path.value.slice(0, 1)
+        path.value = []
         level.value = 'L1'
       }
       applyTitle()
@@ -184,6 +168,10 @@ function onSceneEvent(e: SceneEvent) {
       break
     case 'level':
       level.value = e.level
+      hovered.value = null
+      break
+    case 'hover':
+      hovered.value = e.node
       break
     case 'focus':
       live.value = e.node
@@ -207,6 +195,14 @@ function onSceneEvent(e: SceneEvent) {
   }
 }
 
+function hideEgg() {
+  showCard.value = false
+  if (panel.value?.id === EGG.id) panel.value = null
+  scene?.hideEgg()
+  live.value = '已隐藏彩蛋'
+  canvasEl.value?.focus()
+}
+
 function closePanel() {
   panel.value = null
   canvasEl.value?.focus()
@@ -223,9 +219,8 @@ async function ensureScene(): Promise<boolean> {
   if (!canvasEl.value || !hasWebGL()) return false
   try {
     const mod = await import('../bubble/scene.ts')
-    scene = mod.createScene(canvasEl.value, {
-      reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    })
+    if (!canvasEl.value) return false
+    scene = mod.createScene(canvasEl.value)
     scene.on(onSceneEvent)
     scene.setTheme(readTheme())
     unwatchTheme = watchTheme((theme) => scene?.setTheme(theme))
@@ -259,8 +254,14 @@ async function enterBubbleMode() {
   notice.value = ''
   textMode.value = false
   writeString(MODE_KEY, 'bubble')
-  if (fresh) scene!.start()
-  else scene!.resume()
+  if (fresh) {
+    await nextTick()
+    scene!.start()
+    onHashChange()
+  } else {
+    await nextTick()
+    scene!.resume()
+  }
   return true
 }
 
@@ -269,9 +270,10 @@ async function toggleText() {
     textMode.value = true
     writeString(MODE_KEY, 'text')
     scene?.stop()
-    panel.value = null
+    hovered.value = null
     showCard.value = false
     timelineOn.value = false
+    helpOpen.value = false
     document.documentElement.classList.remove('bubble-mode')
     live.value = '已切换到文字版'
     return
@@ -280,9 +282,7 @@ async function toggleText() {
 }
 
 function toggleAch() {
-  game.setHudCollapsed(!snap.value.hudCollapsed)
-  achOpen.value = !snap.value.hudCollapsed
-  snap.value = game.snapshot()
+  achOpen.value = !achOpen.value
 }
 
 function resetView() {
@@ -332,7 +332,6 @@ function onCrumb(id: string) {
     return
   }
   scene?.openPath([id])
-  panel.value = null
 }
 
 function onTimelineOpen(nodeId: string) {
@@ -340,17 +339,19 @@ function onTimelineOpen(nodeId: string) {
   void openNodeById(nodeId)
 }
 
-async function openNodeById(nodeId: string) {
-  if (textMode.value) await enterBubbleMode()
-  hideHint()
-  if (scene?.openPath(scenePath(nodePath(nodeId)))) {
-    const node = nodeById(nodeId)
-    if (node) {
-      trackOpen(node, 'auto')
-      live.value = `已打开 ${node.title ?? node.label}`
-    }
-    canvasEl.value?.focus()
-  }
+function openNodeById(nodeId: string, via: OpenVia = 'auto') {
+  scene?.skipIntro()
+  if (scene?.openPath(scenePath(nodePath(nodeId)), via)) canvasEl.value?.focus()
+}
+
+function startExploring(event: MouseEvent) {
+  scene?.openCore(event.detail ? 'mouse' : 'key')
+  canvasEl.value?.focus()
+}
+
+function onStageInput() {
+  scene?.stopTour()
+  scene?.skipIntro()
 }
 
 async function copy(payload: { text: string; label: string }) {
@@ -359,12 +360,20 @@ async function copy(payload: { text: string; label: string }) {
     live.value = `已复制${payload.label}：${payload.text}`
     pushToast({ name: `已复制${payload.label}`, desc: payload.text })
   } catch {
-    live.value = `复制失败，请手动选中：${payload.text}`
+    live.value = '复制失败，请手动复制'
+    pushToast({ name: live.value, desc: payload.text })
   }
 }
 
-function isNarrow() {
-  return typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
+function onHelpShortcut(e: KeyboardEvent) {
+  if (textMode.value || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key !== '?' && !(e.shiftKey && e.code === 'Slash')) return
+  if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable]')) return
+  // VitePress also listens for slash to open search.
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  onStageInput()
+  helpOpen.value ? closeHelp() : openHelp()
 }
 
 function onGlobalKey(e: KeyboardEvent) {
@@ -374,15 +383,16 @@ function onGlobalKey(e: KeyboardEvent) {
     return
   }
   const key = e.key.toLowerCase()
+  scene?.skipIntro()
+  if (tourOn.value) {
+    scene?.stopTour()
+    if (key === 'a') return
+  }
+  if (e.defaultPrevented) return
 
   if (key === 'g') {
     e.preventDefault()
     void toggleText()
-    return
-  }
-  if (key === '?') {
-    e.preventDefault()
-    helpOpen.value ? closeHelp() : openHelp()
     return
   }
   if (helpOpen.value) {
@@ -416,7 +426,7 @@ function onGlobalKey(e: KeyboardEvent) {
     const cat = CATEGORIES[Number(key) - 1]
     if (cat) {
       e.preventDefault()
-      void openNodeById(cat.id)
+      openNodeById(cat.id, 'key')
     }
   }
 }
@@ -443,6 +453,7 @@ onMounted(async () => {
   snap.value = game.snapshot()
   achOpen.value = false
 
+  window.addEventListener('keydown', onHelpShortcut, true)
   window.addEventListener('keydown', onGlobalKey)
   window.addEventListener('hashchange', onHashChange)
 
@@ -457,35 +468,18 @@ onMounted(async () => {
     return
   }
 
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  introOn.value = !reduced
   scene!.start()
-  scene!.intro()
-  if (!readString(SEEN_KEY)) hintVisible.value = true
-
-  // 深链：等场景起好再按路径展开
-  const wanted = parseHash(location.hash)
-  if (wanted.length) {
-    if (isValidPath(wanted)) {
-      if (scene!.openPath(scenePath(wanted))) {
-        const node = resolvePath(wanted)
-        if (node) trackOpen(node, 'auto')
-      }
-    } else {
-      syncHash()
-    }
-  } else {
-    applyTitle()
+  if (location.hash.startsWith('#/')) {
+    onHashChange()
+  } else if (!readString(SEEN_KEY)) {
+    hintVisible.value = true
+    introOn.value = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    scene!.intro()
   }
-
-  // 空闲时预取（首屏已经稳定，点第一下不用等 chunk）
-  const prefetch = () => void import('../bubble/scene.ts')
-  if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch, { timeout: 2500 })
-  else window.setTimeout(prefetch, 1200)
 })
 
 function onHashChange() {
-  if (selfHash || textMode.value) return
+  if (textMode.value || (location.hash && !location.hash.startsWith('#/'))) return
   const wanted = parseHash(location.hash)
   if (!wanted.length) {
     scene?.toRoot()
@@ -495,17 +489,12 @@ function onHashChange() {
     applyTitle()
     return
   }
-  if (!isValidPath(wanted)) return
-  if (scene?.openPath(scenePath(wanted))) {
-    const node = resolvePath(wanted)
-    if (node) trackOpen(node, 'auto')
+  if (isValidPath(wanted)) {
+    scene?.skipIntro()
+    scene?.openPath(scenePath(wanted))
+  } else {
+    syncHash()
   }
-}
-
-/** 开场期间任意输入即跳过 */
-function skipIntro() {
-  if (!introOn.value) return
-  introOn.value = false
 }
 
 onBeforeUnmount(() => {
@@ -514,6 +503,7 @@ onBeforeUnmount(() => {
     viewportMq.mq.removeEventListener('change', viewportMq.onViewport)
     viewportMq = null
   }
+  window.removeEventListener('keydown', onHelpShortcut, true)
   window.removeEventListener('keydown', onGlobalKey)
   window.removeEventListener('hashchange', onHashChange)
   unwatchTheme?.()
@@ -532,8 +522,9 @@ onBeforeUnmount(() => {
 
     <section
       class="bubble-stage"
-      :class="{ 'hud-off': snap.hudCollapsed, 'ach-open': achOpen }"
-      @pointerdown="skipIntro"
+      v-show="!textMode"
+      @pointerdown="onStageInput"
+      @wheel="onStageInput"
     >
       <BubbleHud
         :snapshot="snap"
@@ -560,21 +551,20 @@ onBeforeUnmount(() => {
         role="application"
         aria-label="简历气泡宇宙：用 Tab 在气泡间切换，Enter 打开，Esc 回退到上一层"
         tabindex="0"
-        @keydown="skipIntro"
       />
 
       <transition name="bubble-fade">
-        <div v-if="introOn" class="bubble-intro" aria-hidden="true" @click="skipIntro">
+        <div v-if="introOn" class="bubble-intro" aria-hidden="true">
           <p class="bubble-intro__name">曹靖</p>
           <p class="bubble-intro__line">Agent 应用开发 · 上下文工程与证据链</p>
         </div>
       </transition>
 
       <transition name="bubble-fade">
-        <button v-if="hintVisible" type="button" class="bubble-hint" @click="hideHint">
-          <span class="bubble-hint__ring" aria-hidden="true" />
-          点我
-        </button>
+        <div v-if="hintVisible && level === 'L0' && !introOn" class="bubble-entry">
+          <p>Agent 应用开发 · 上下文工程与证据链</p>
+          <button type="button" class="bubble-btn" @click="startExploring">探索简历 <span aria-hidden="true">→</span></button>
+        </div>
       </transition>
 
       <BubblePanel
@@ -585,6 +575,7 @@ onBeforeUnmount(() => {
         :deep-link="deepLink"
         @close="closePanel"
         @copy="copy"
+        @hide-egg="hideEgg"
       />
 
       <TimelineTrack
@@ -592,7 +583,7 @@ onBeforeUnmount(() => {
         :items="TIMELINE"
         :initial-index="timelineIndex"
         @close="toggleTimeline"
-        @select="(i) => (timelineIndex = i)"
+        @select="(i) => { timelineIndex = i; live = TIMELINE[i].title }"
         @open-node="onTimelineOpen"
       />
 
@@ -618,8 +609,15 @@ onBeforeUnmount(() => {
           <a href="https://github.com/TbK0ng" target="_blank" rel="noreferrer">GitHub</a>
           <a href="mailto:030228abcdef@gmail.com">邮箱</a>
         </div>
-        <button type="button" class="bubble-btn" @click="showCard = false">继续逛</button>
+        <div class="bubble-card__actions">
+          <button type="button" class="bubble-btn" @click="showCard = false">继续逛</button>
+          <button type="button" class="bubble-btn bubble-btn--ghost" @click="hideEgg">隐藏彩蛋</button>
+        </div>
       </div>
+
+      <p v-if="hovered?.hoverHint && level !== 'L0'" class="bubble-hover-hint">
+        {{ hovered.label }} · {{ hovered.hoverHint }}
+      </p>
 
       <p class="bubble-hints">
         拖拽环绕 · 滚轮缩放 · 点击分裂 · Tab 选择 · Enter 打开 · A 巡游 · T 时间轴 · G 文字版 · ? 帮助

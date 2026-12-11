@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'hide-egg'): void
   (e: 'copy', payload: { text: string; label: string }): void
 }>()
 
@@ -136,7 +137,11 @@ const sheetStyle = computed(() =>
     </div>
 
     <footer class="bubble-panel__actions">
+      <button v-if="node.id === 'egg'" type="button" class="bubble-btn bubble-btn--ghost" @click="emit('hide-egg')">
+        隐藏彩蛋
+      </button>
       <button
+        v-else
         type="button"
         class="bubble-btn bubble-btn--ghost"
         @click="emit('copy', { text: deepLink, label: '深链' })"
