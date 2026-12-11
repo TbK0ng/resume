@@ -1,0 +1,551 @@
+/* ------------------------------------------------------------------
+ * 简历站点主题：一套偏"技术简历"的克制样式
+ * 只改品牌色、排版节奏和几个自定义块，其余沿用 VitePress 默认主题
+ * ------------------------------------------------------------------ */
+
+:root {
+  --vp-c-brand-1: #2563eb;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #60a5fa;
+  --vp-c-brand-soft: rgba(37, 99, 235, 0.14);
+
+  --vp-c-bg-soft: #f7f8fa;
+  --vp-c-bg-soft-up: #ffffff;
+  --vp-c-divider: #e6e8ee;
+
+  --vp-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Source Han Sans SC', sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas,
+    'Liberation Mono', Menlo, monospace;
+
+  --chip-bg: #eef2ff;
+  --chip-fg: #2f4bc4;
+  --chip-border: #dfe5fb;
+  --card-border: #e6e8ee;
+  --card-hover: #d7ddea;
+}
+
+.dark {
+  --vp-c-brand-1: #84a6ff;
+  --vp-c-brand-2: #6f96ff;
+  --vp-c-brand-3: #5b86f5;
+  --vp-c-brand-soft: rgba(132, 166, 255, 0.16);
+
+  --vp-c-bg-soft: #17181c;
+  --vp-c-bg-soft-up: #1e2027;
+  --vp-c-divider: #2b2d34;
+
+  --chip-bg: rgba(132, 166, 255, 0.12);
+  --chip-fg: #a7bcff;
+  --chip-border: rgba(132, 166, 255, 0.22);
+  --card-border: #2b2d34;
+  --card-hover: #464a58;
+}
+
+/* ---------- 首页 hero ---------- */
+
+.VPHomeHero .name {
+  letter-spacing: 0.02em;
+}
+
+.VPHomeHero .text {
+  max-width: 100%;
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  background: linear-gradient(96deg, var(--vp-c-brand-1), #7c3aed 70%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .VPHomeHero .text {
+  background: linear-gradient(96deg, #9db8ff, #c4a6ff 70%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.VPHomeHero .tagline {
+  max-width: 42rem;
+  color: var(--vp-c-text-2);
+  font-size: 15.5px;
+  line-height: 1.75;
+}
+
+.VPHomeHero .actions {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.VPHomeHero .VPButton.brand {
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.24);
+}
+
+/* ---------- feature 卡片 ---------- */
+
+.VPFeature {
+  border: 1px solid var(--card-border) !important;
+  background-color: var(--vp-c-bg-soft-up) !important;
+  transition: border-color 0.22s ease, transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.VPFeature:hover {
+  border-color: var(--vp-c-brand-2) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.07);
+}
+
+.VPFeature .icon {
+  color: var(--vp-c-brand-1);
+}
+
+.VPFeature .icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.VPFeature .title {
+  font-size: 15.5px !important;
+  font-weight: 650 !important;
+}
+
+.VPFeature .details {
+  font-size: 13.5px !important;
+  line-height: 1.72 !important;
+  color: var(--vp-c-text-2) !important;
+}
+
+/* ---------- 正文容器 ---------- */
+
+.vp-home-content {
+  padding-top: 8px;
+}
+
+.resume {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.resume h2 {
+  position: relative;
+  margin: 56px 0 20px;
+  padding: 0 0 0 14px;
+  border-top: none;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.resume h2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  width: 4px;
+  height: 1em;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--vp-c-brand-1), #7c3aed);
+}
+
+.resume h3 {
+  margin: 26px 0 10px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--vp-c-text-1);
+}
+
+.resume p {
+  line-height: 1.85;
+  color: var(--vp-c-text-2);
+}
+
+.resume ul {
+  color: var(--vp-c-text-2);
+}
+
+.resume ul li {
+  line-height: 1.82;
+}
+
+.resume strong {
+  color: var(--vp-c-text-1);
+  font-weight: 650;
+}
+
+/* ---------- 标签 / chip ---------- */
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--chip-border);
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+
+.tag-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  font-size: 13.5px;
+}
+
+.tag-group__label {
+  min-width: 92px;
+  color: var(--vp-c-text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.tag {
+  padding: 3px 9px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 7px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ---------- 时间线 ---------- */
+
+.timeline {
+  position: relative;
+  margin: 18px 0 0;
+  padding-left: 22px;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(
+    180deg,
+    var(--vp-c-brand-2),
+    var(--vp-c-divider) 85%
+  );
+}
+
+.timeline__item {
+  position: relative;
+  padding-bottom: 22px;
+}
+
+.timeline__item:last-child {
+  padding-bottom: 0;
+}
+
+.timeline__item::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  margin-left: 2px;
+  border: 2px solid var(--vp-c-brand-1);
+  border-radius: 50%;
+  background: var(--vp-c-bg);
+}
+
+.timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.timeline__title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--vp-c-text-1);
+}
+
+.timeline__date {
+  color: var(--vp-c-text-3);
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.timeline__desc {
+  margin-top: 4px;
+  color: var(--vp-c-text-2);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+/* ---------- 项目卡片 ---------- */
+
+.project-grid {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0 0;
+}
+
+.project-card {
+  display: block;
+  padding: 20px 22px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--vp-c-bg-soft-up);
+  text-decoration: none !important;
+  transition: border-color 0.22s ease, transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.project-card:hover {
+  border-color: var(--vp-c-brand-2);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+}
+
+.project-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.project-card__name {
+  font-family: var(--vp-font-family-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--vp-c-brand-1);
+}
+
+.project-card__desc {
+  color: var(--vp-c-text-1);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.project-card__summary {
+  margin: 6px 0 12px;
+  color: var(--vp-c-text-2);
+  font-size: 13.5px;
+  line-height: 1.78;
+}
+
+.project-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--vp-c-text-3);
+  font-size: 12.5px;
+}
+
+.project-card__more {
+  margin-left: auto;
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+
+/* ---------- 关键点列表 ---------- */
+
+.vp-doc ul.points,
+ul.points {
+  margin: 12px 0 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.vp-doc ul.points > li,
+.points > li {
+  position: relative;
+  margin: 10px 0;
+  padding-left: 18px;
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.vp-doc ul.points > li::before,
+.points > li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.72em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vp-c-brand-3);
+}
+
+/* ---------- 联系方式 ---------- */
+
+.contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--vp-c-bg-soft);
+  font-size: 13.5px;
+}
+
+.contact-row a {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.contact-row a:hover {
+  text-decoration: underline;
+}
+
+.contact-row__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--vp-c-text-2);
+}
+
+.contact-row__label {
+  color: var(--vp-c-text-3);
+  font-size: 12px;
+}
+
+/* ---------- 项目内页 ---------- */
+
+.lede {
+  margin: 18px 0 8px;
+  padding: 16px 20px;
+  border-left: 3px solid var(--vp-c-brand-1);
+  border-radius: 0 10px 10px 0;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+.vp-doc table {
+  display: table;
+  width: 100%;
+  font-size: 13.5px;
+}
+
+.vp-doc th {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.vp-doc h2 {
+  margin-top: 44px;
+  padding-top: 22px;
+}
+
+/* ---------- 打印：直接当简历用 ---------- */
+
+@media print {
+  .VPNav,
+  .VPSidebar,
+  .VPLocalNav,
+  .VPDocAside,
+  .VPDocFooter,
+  .VPFooter,
+  .VPBackdrop,
+  .VPSwitchAppearance,
+  .VPHomeHero .actions,
+  .VPHomeFeatures,
+  .VPHomeHero .image,
+  .vp-doc .header-anchor,
+  .VPLocalSearchBox {
+    display: none !important;
+  }
+
+  :root {
+    --vp-c-text-1: #111;
+    --vp-c-text-2: #222;
+    --vp-c-text-3: #444;
+    --vp-c-bg: #fff;
+    --vp-c-bg-soft: #fff;
+    --vp-c-bg-soft-up: #fff;
+    --vp-c-divider: #ccc;
+    --chip-bg: #fff;
+    --chip-fg: #111;
+    --chip-border: #bbb;
+    --card-border: #ccc;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .VPDoc .content-container,
+  .resume {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .VPHomeHero .name,
+  .VPHomeHero .text {
+    background: none !important;
+    color: #111 !important;
+    -webkit-text-fill-color: #111 !important;
+  }
+
+  .project-card,
+  .contact-row,
+  .VPFeature {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .timeline__item,
+  .project-card,
+  .resume h2 {
+    break-inside: avoid;
+  }
+
+  .page-break {
+    break-before: page;
+  }
+}
+
+/* ---------- 移动端：名字先行，省掉头像 ---------- */
+
+@media (max-width: 767px) {
+  .VPHomeHero .main {
+    order: 1 !important;
+    text-align: center;
+  }
+
+  /* 手机屏幕窄，头像占掉一整屏，直接不显示 */
+  .VPHomeHero .image {
+    display: none !important;
+  }
+
+  .VPHomeHero .tagline {
+    text-align: left;
+  }
+}

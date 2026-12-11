@@ -1,0 +1,15 @@
+{
+  "name": "caojing-resume",
+  "version": "1.0.0",
+  "private": true,
+  "description": "曹靖的个人简历网站（VitePress + GitHub Pages）",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  }
+}
